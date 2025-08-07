@@ -1,0 +1,661 @@
+<!DOCTYPE html>
+<html lang="ja" class="scroll-smooth">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>インタラクティブ・ウーパールーパー飼育ガイド</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;700&display=swap" rel="stylesheet">
+    <!-- Chosen Palette: Axolotl Oasis -->
+    <!-- Application Structure Plan: A task-oriented dashboard structure is chosen over a linear report format. This design prioritizes user actions and immediate needs (e.g., checking water parameters, diagnosing a health issue). The structure includes: 1. Hero section to introduce the core concept. 2. Interactive Environment Control panel for the most critical data (Temp/pH). 3. A step-by-step Setup Guide for new owners. 4. A Daily Care module for routine tasks. 5. An interactive Health Center for quick diagnostics. This modular, non-linear approach enhances usability by allowing users to directly access the information most relevant to their current situation, transforming passive reading into an active, tool-based experience. -->
+    <!-- Visualization & Content Choices: 
+        - Water Temperature: Report Info -> Ideal 16-22°C, Danger >25°C. Goal -> Inform/Compare. Viz -> Line Chart (Chart.js) to show a range. Interaction -> Visual zones for "Ideal", "Caution", "Danger". Justification -> Clearly communicates the importance of a stable range over a single number.
+        - Water pH: Report Info -> Native pH 9-10 vs. Tap Water pH ~7. Goal -> Compare. Viz -> Bar Chart (Chart.js). Interaction -> Button reveals text block with adjustment methods. Justification -> Highlights the critical gap between native and tap water, making the need for adjustment intuitive.
+        - Tank Setup: Report Info -> Step-by-step process. Goal -> Organize. Viz -> HTML/CSS Flexbox-based flowchart. Interaction -> Clickable steps reveal detailed advice. Justification -> Simplifies a complex process into digestible, interactive stages.
+        - Health Symptoms: Report Info -> List of common illnesses. Goal -> Organize/Inform. Viz -> Grid of clickable symptom cards. Interaction -> Clicking a card opens a modal with details (cause, treatment). Justification -> Provides a rapid, task-oriented diagnostic tool for concerned owners.
+    -->
+    <!-- CONFIRMATION: NO SVG graphics used. NO Mermaid JS used. -->
+    <style>
+        body {
+            font-family: 'Noto Sans JP', sans-serif;
+            background-color: #F0F4F8; /* Light Blue-Gray */
+        }
+        .text-main { color: #2C3E50; } /* Dark Slate Blue */
+        .text-accent { color: #E98074; } /* Soft Coral */
+        .bg-main { background-color: #2C3E50; }
+        .bg-accent { background-color: #E98074; }
+        .border-accent { border-color: #E98074; }
+        .chart-container {
+            position: relative;
+            width: 100%;
+            max-width: 500px;
+            height: 280px;
+            margin: 1rem auto;
+        }
+        @media (min-width: 768px) {
+            .chart-container {
+                height: 320px;
+            }
+        }
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background-color: rgba(0, 0, 0, 0.6);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 50;
+            opacity: 0;
+            visibility: hidden;
+            transition: opacity 0.3s ease, visibility 0.3s ease;
+        }
+        .modal-overlay.active {
+            opacity: 1;
+            visibility: visible;
+        }
+        .modal-content {
+            background-color: white;
+            padding: 2rem;
+            border-radius: 0.5rem;
+            width: 90%;
+            max-width: 600px;
+            max-height: 90vh;
+            overflow-y: auto;
+            transform: scale(0.95);
+            transition: transform 0.3s ease;
+        }
+        .modal-overlay.active .modal-content {
+            transform: scale(1);
+        }
+        .loading-spinner {
+            border: 4px solid #f3f3f3;
+            border-radius: 50%;
+            border-top: 4px solid #3498db;
+            width: 24px;
+            height: 24px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body class="text-main">
+
+    <!-- Header & Navigation -->
+    <header class="bg-white shadow-md sticky top-0 z-40">
+        <nav class="container mx-auto px-4 py-3 flex justify-between items-center">
+            <div class="text-xl font-bold text-main">ウーパールーパー・ガイド</div>
+            <div class="hidden md:flex space-x-6">
+                <a href="#environment" class="hover:text-accent transition-colors">環境</a>
+                <a href="#setup" class="hover:text-accent transition-colors">準備</a>
+                <a href="#care" class="hover:text-accent transition-colors">日常ケア</a>
+                <a href="#health" class="hover:text-accent transition-colors">健康</a>
+            </div>
+        </nav>
+    </header>
+
+    <main class="container mx-auto p-4 md:p-8">
+        <!-- Hero Section -->
+        <section class="text-center mb-16">
+            <h1 class="text-4xl md:text-5xl font-bold text-main mb-4">愛するウーパールーパーのための科学</h1>
+            <p class="max-w-3xl mx-auto text-lg">
+                ウーパールーパーの飼育成功の鍵は、一般的なアクアリウムの知識を超え、彼ら固有の生息環境を科学的に再現することにあります。このガイドは、そのための重要なデータと実践的な手法を提供します。
+            </p>
+        </section>
+
+        <!-- Environment Section -->
+        <section id="environment" class="mb-16 scroll-mt-20">
+            <h2 class="text-3xl font-bold text-center mb-2">環境コントロールパネル</h2>
+            <p class="text-center max-w-2xl mx-auto mb-8">ウーパールーパーの健康は、水温と水質の安定に直結します。ここでは、最も重要な2つのパラメータを視覚的に理解し、適切な管理方法を学びます。</p>
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                <div class="bg-white p-6 rounded-lg shadow-lg">
+                    <h3 class="text-2xl font-bold text-center mb-2">水温マネジメント</h3>
+                    <p class="text-center text-sm mb-4">理想は16-22℃。特に25℃以上は危険ゾーンです。急激な温度変化は彼らにとって大きなストレスになります。</p>
+                    <div class="chart-container">
+                        <canvas id="tempChart"></canvas>
+                    </div>
+                </div>
+                <div class="bg-white p-6 rounded-lg shadow-lg">
+                    <h3 class="text-2xl font-bold text-center mb-2">pHバランス調整</h3>
+                    <p class="text-center text-sm mb-4">原産地はアルカリ性・硬水(pH 9-10)。日本の水道水(pH ~7)との差を埋めることが病気予防の鍵です。</p>
+                    <div class="chart-container">
+                        <canvas id="phChart"></canvas>
+                    </div>
+                    <div id="ph-adjustment-info" class="mt-4 p-4 bg-blue-50 rounded-lg border border-blue-200 hidden">
+                        <h4 class="font-bold mb-2">pH調整のヒント</h4>
+                        <ul class="list-disc list-inside text-sm space-y-1">
+                            <li><strong>サンゴ砂:</strong> ろ材や底砂として使用し、pHを安定させ硬度を上げます。</li>
+                            <li><strong>炭酸カリウム:</strong> 水溶液を作成し、数日かけて徐々に添加することでアルカリ性に調整できます。</li>
+                            <li><strong>人工海水の素:</strong> ミネラル補給と硬度上昇に有効です。</li>
+                        </ul>
+                        <p class="text-xs mt-2">※調整はpH試薬で測定しながら慎重に行ってください。</p>
+                    </div>
+                    <div class="text-center mt-4">
+                        <button id="toggle-ph-info" class="bg-main text-white px-4 py-2 rounded-lg hover:bg-opacity-90 transition-colors">調整方法を見る</button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Setup Section -->
+        <section id="setup" class="mb-16 scroll-mt-20">
+            <h2 class="text-3xl font-bold text-center mb-2">飼育スタートアップガイド</h2>
+            <p class="text-center max-w-2xl mx-auto mb-8">ウーパールーパーを迎えるための完璧な環境作りを、ステップ・バイ・ステップで解説します。各項目は彼らの安全と快適さに直結する重要なポイントです。</p>
+            <div class="bg-white p-6 rounded-lg shadow-lg">
+                <div class="flex flex-col md:flex-row justify-around items-center space-y-4 md:space-y-0 md:space-x-4">
+                    <!-- Step 1 -->
+                    <div class="text-center p-4 rounded-lg w-full md:w-1/4 transition-shadow hover:shadow-xl cursor-pointer setup-step" data-step="1">
+                        <div class="text-4xl mb-2">①</div>
+                        <h4 class="font-bold">水槽の選定</h4>
+                        <p class="text-sm">最低45cm幅以上</p>
+                    </div>
+                     <div class="text-2xl text-gray-300 hidden md:block">&rarr;</div>
+                    <!-- Step 2 -->
+                    <div class="text-center p-4 rounded-lg w-full md:w-1/4 transition-shadow hover:shadow-xl cursor-pointer setup-step" data-step="2">
+                        <div class="text-4xl mb-2">②</div>
+                        <h4 class="font-bold">底砂の選択</h4>
+                        <p class="text-sm text-accent font-bold">誤飲に最注意！</p>
+                    </div>
+                     <div class="text-2xl text-gray-300 hidden md:block">&rarr;</div>
+                    <!-- Step 3 -->
+                    <div class="text-center p-4 rounded-lg w-full md:w-1/4 transition-shadow hover:shadow-xl cursor-pointer setup-step" data-step="3">
+                        <div class="text-4xl mb-2">③</div>
+                        <h4 class="font-bold">フィルターと隠れ家</h4>
+                        <p class="text-sm">水流は弱く・安心できる場所</p>
+                    </div>
+                </div>
+                <div id="setup-details" class="mt-6 p-4 bg-gray-50 rounded-lg border border-gray-200 hidden">
+                    <h4 id="setup-detail-title" class="font-bold text-lg mb-2"></h4>
+                    <p id="setup-detail-text" class="text-sm"></p>
+                </div>
+            </div>
+        </section>
+
+        <!-- Daily Care Section -->
+        <section id="care" class="mb-16 scroll-mt-20">
+            <h2 class="text-3xl font-bold text-center mb-2">日常のケアと給餌</h2>
+            <p class="text-center max-w-2xl mx-auto mb-8">適切な給餌と清掃は、ウーパールーパーの健康と水質維持の両方に不可欠です。成長段階に合わせたケアを行いましょう。</p>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+                <div class="bg-white p-6 rounded-lg shadow-lg">
+                    <h3 class="text-2xl font-bold text-center mb-4">給餌プラン</h3>
+                    <div class="flex justify-center mb-4 border-b">
+                        <button class="feeding-tab active-tab px-6 py-2 font-bold" data-age="young">幼体 (~10cm)</button>
+                        <button class="feeding-tab px-6 py-2 font-bold" data-age="adult">成体 (10cm~)</button>
+                    </div>
+                    <div id="feeding-info">
+                        <!-- JS will populate this -->
+                    </div>
+                    <div class="mt-4 text-center">
+                        <button id="custom-plan-btn" class="bg-accent text-white px-4 py-2 rounded-lg hover:bg-opacity-90 transition-colors">カスタムプランを生成 ✨</button>
+                    </div>
+                </div>
+                 <div class="bg-white p-6 rounded-lg shadow-lg">
+                    <h3 class="text-2xl font-bold text-center mb-4">清掃とメンテナンス</h3>
+                    <ul class="space-y-3">
+                        <li class="flex items-start">
+                            <span class="text-accent font-bold text-xl mr-3">✓</span>
+                            <div><strong class="text-main">毎日のチェック:</strong> フンや食べ残しはスポイトで速やかに除去。</div>
+                        </li>
+                        <li class="flex items-start">
+                            <span class="text-accent font-bold text-xl mr-3">✓</span>
+                            <div><strong class="text-main">週1回の水換え:</strong> 1/3〜1/2の水を交換。pH調整済みの新しい水を使用します。</div>
+                        </li>
+                        <li class="flex items-start">
+                            <span class="text-accent font-bold text-xl mr-3">✓</span>
+                            <div><strong class="text-main">フィルター清掃:</strong> 3ヶ月〜半年に1回、飼育水でろ材を洗浄しバクテリアを保護。</div>
+                        </li>
+                    </ul>
+                    <div class="mt-4 text-center">
+                        <button id="daily-log-btn" class="bg-accent text-white px-4 py-2 rounded-lg hover:bg-opacity-90 transition-colors">本日の飼育メモを生成 ✨</button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Health Section -->
+        <section id="health" class="scroll-mt-20">
+            <h2 class="text-3xl font-bold text-center mb-2">ヘルスチェック・センター</h2>
+            <p class="text-center max-w-2xl mx-auto mb-8">日々の観察が病気の早期発見に繋がります。気になる症状をクリックして、考えられる原因と対策を確認しましょう。</p>
+            <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
+                <!-- Health cards will be populated by JS -->
+            </div>
+        </section>
+    </main>
+
+    <!-- Modal -->
+    <div id="health-modal" class="modal-overlay">
+        <div class="modal-content">
+            <h3 id="modal-title" class="text-2xl font-bold text-main mb-4"></h3>
+            <div id="modal-content-area" class="space-y-4">
+                <div>
+                    <h4 class="font-bold border-b-2 border-accent mb-2">症状</h4>
+                    <p id="modal-symptoms" class="text-sm"></p>
+                </div>
+                <div>
+                    <h4 class="font-bold border-b-2 border-accent mb-2">考えられる原因</h4>
+                    <p id="modal-causes" class="text-sm"></p>
+                </div>
+                <div>
+                    <h4 class="font-bold border-b-2 border-accent mb-2">対策・治療</h4>
+                    <p id="modal-treatment" class="text-sm"></p>
+                </div>
+            </div>
+            <div id="ai-response-area" class="space-y-4 mt-4 hidden">
+                 <h4 class="font-bold border-b-2 border-accent mb-2">AI飼育アドバイザーのコメント ✨</h4>
+                 <div class="flex items-center justify-center">
+                    <div id="ai-loading" class="loading-spinner hidden"></div>
+                 </div>
+                 <p id="ai-advice" class="text-sm"></p>
+            </div>
+            <div class="flex justify-between mt-6">
+                <button id="ai-advisor-btn" class="bg-accent text-white px-4 py-2 rounded-lg hover:bg-opacity-90 transition-colors">AIに相談する ✨</button>
+                <button id="modal-close" class="bg-gray-300 text-gray-800 px-4 py-2 rounded-lg hover:bg-gray-400 transition-colors">閉じる</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Daily Log Modal -->
+    <div id="log-modal" class="modal-overlay">
+        <div class="modal-content">
+            <h3 class="text-2xl font-bold text-main mb-4">本日の飼育メモ ✨</h3>
+            <div class="flex items-center justify-center">
+                <div id="log-loading" class="loading-spinner hidden"></div>
+            </div>
+            <p id="log-text" class="text-sm whitespace-pre-wrap"></p>
+            <div class="text-right mt-6">
+                <button id="log-close" class="bg-gray-300 text-gray-800 px-4 py-2 rounded-lg hover:bg-gray-400 transition-colors">閉じる</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Custom Plan Modal -->
+    <div id="plan-modal" class="modal-overlay">
+        <div class="modal-content">
+            <h3 class="text-2xl font-bold text-main mb-4">カスタム給餌プラン生成 ✨</h3>
+            <form id="plan-form" class="space-y-4">
+                <div>
+                    <label for="axolotl-size" class="block text-sm font-bold">ウーパールーパーの体長 (cm):</label>
+                    <input type="number" id="axolotl-size" class="mt-1 p-2 w-full border rounded-md" required min="1" max="30">
+                </div>
+                <div>
+                    <label for="axolotl-weight" class="block text-sm font-bold">体重 (g):</label>
+                    <input type="number" id="axolotl-weight" class="mt-1 p-2 w-full border rounded-md" required min="1" max="500">
+                </div>
+                <div>
+                    <label for="axolotl-food" class="block text-sm font-bold">主食の種類:</label>
+                    <select id="axolotl-food" class="mt-1 p-2 w-full border rounded-md" required>
+                        <option value="人工飼料">人工飼料</option>
+                        <option value="赤虫">赤虫</option>
+                        <option value="その他">その他</option>
+                    </select>
+                </div>
+                <div class="text-right">
+                    <button type="submit" class="bg-main text-white px-4 py-2 rounded-lg hover:bg-opacity-90 transition-colors">生成</button>
+                </div>
+            </form>
+            <div id="plan-response-area" class="mt-4 hidden">
+                 <h4 class="font-bold border-b-2 border-accent mb-2">AIからの提案</h4>
+                 <div class="flex items-center justify-center">
+                    <div id="plan-loading" class="loading-spinner hidden"></div>
+                 </div>
+                 <p id="plan-text" class="text-sm whitespace-pre-wrap"></p>
+            </div>
+            <div class="text-right mt-6">
+                <button id="plan-close" class="bg-gray-300 text-gray-800 px-4 py-2 rounded-lg hover:bg-gray-400 transition-colors">閉じる</button>
+            </div>
+        </div>
+    </div>
+
+    <footer class="text-center p-8 mt-16 border-t">
+        <p class="text-sm text-gray-500">&copy; 2025 インタラクティブ・ウーパールーパー飼育ガイド</p>
+    </footer>
+
+    <script>
+    document.addEventListener('DOMContentLoaded', () => {
+        // --- Data from Report ---
+        const setupDetailsData = {
+            1: {
+                title: '① 水槽の選定',
+                text: '最大25cmに成長するため、幅45cm以上の水槽を推奨。幼体でも最初から大きいサイズを用意するのが賢明です。設置場所は直射日光が当たらない涼しい場所を選びましょう。'
+            },
+            2: {
+                title: '② 底砂の選択 (最重要)',
+                text: '餌と一緒に誤飲するリスクがあるため、底砂を敷かない「ベアタンク」が最も安全です。もし敷く場合は、飲み込めないほど大きい石か、排出できるほど細かいパウダー状の砂に限定してください。一般的な砂利は危険です。'
+            },
+            3: {
+                title: '③ フィルターと隠れ家',
+                text: '水質維持にフィルターは不可欠。ただし、ウーパールーパーは強い水流を嫌うため、排水の向きを工夫しましょう。夜行性なので、土管や流木などで安心できる隠れ家を必ず設置してください。'
+            }
+        };
+
+        const feedingData = {
+            young: {
+                title: '幼体 (~10cm) の給餌プラン',
+                frequency: '毎日',
+                notes: '成長期のため栄養が必要です。ただし消化器への負担を考慮し、週に1日は絶食日を設けることを推奨します。',
+                food: '栄養価の高い専用人工飼料、アカムシなど。'
+            },
+            adult: {
+                title: '成体 (10cm~) の給餌プラン',
+                frequency: '2〜3日に1回',
+                notes: '代謝が落ち着くため、給餌頻度を減らします。与えすぎは肥満と水質悪化の元です。食べ残しは必ず除去してください。',
+                food: '専用人工飼料を主食に。'
+            }
+        };
+
+        let healthData = [
+            { id: 'floating', name: '体が浮く', icon: '🎈', symptoms: '意図せず水面に浮いてしまい、潜れない。', causes: '消化不良によるガス、水質悪化、老化、病気の可能性。原因不明の場合も多い。', treatment: 'まず絶食させ様子を見る。水質をチェックし、必要なら水換え。改善しない場合は、両生類を診れる専門の動物病院へ。' },
+            { id: 'bloating', name: 'お腹の膨らみ', icon: '🐡', symptoms: '腹部を中心に体が異常に膨れる。食欲不振や元気消失を伴うことが多い。', causes: '腹水症の可能性。細菌感染や内臓疾患が疑われる。', treatment: '極めて危険なサイン。直ちに専門の動物病院で診察を受けてください。自己判断での治療は困難です。' },
+            { id: 'fungus', name: '白い綿', icon: '☁️', symptoms: '体に白い綿のようなものが付着する。', causes: '水カビ病。水質の悪化や低い免疫力が原因。', treatment: '水質改善が第一。治るまで毎日1/2程度の水換えを行い、水槽を清潔に保つ。魚用の薬は絶対に使用しないこと。' },
+            { id: 'skin', name: '皮膚の荒れ', icon: '🩹', symptoms: '皮膚がただれたり、変色したりする。', causes: '細菌や寄生虫の感染。水質の悪化や外傷が引き金になることも。', treatment: '水質を改善し、清潔な環境を維持。症状が広がる場合は専門の動物病院へ。' },
+            { id: 'gills', name: '外鰓が小さい', icon: '🥀', symptoms: 'フサフサの外鰓が小さくなったり、溶けたように見える。', causes: '水質悪化（特にpH低下やアンモニア濃度の上昇）によるストレス。', treatment: '水質を総合的にチェックし、特にpHが酸性に傾いていないか確認。水換えとpH調整を行う。' },
+            { id: 'anorexia', name: '食欲不振', icon: '😟', symptoms: '餌に興味を示さない、食べなくなる。', causes: '水温・水質の不適合、ストレス、病気の初期症状など様々。', treatment: 'まず水温と水質を再確認。環境に問題がなければ、病気の可能性を疑い他の症状がないか注意深く観察。' },
+        ];
+
+        // --- Chart.js Tooltip Boilerplate ---
+        const tooltipTitleCallback = {
+            plugins: {
+                tooltip: {
+                    callbacks: {
+                        title: function(tooltipItems) {
+                            const item = tooltipItems[0];
+                            let label = item.chart.data.labels[item.dataIndex];
+                            return Array.isArray(label) ? label.join(' ') : label;
+                        }
+                    }
+                }
+            }
+        };
+
+        // --- Chart Instantiation ---
+        const tempChartCtx = document.getElementById('tempChart').getContext('2d');
+        new Chart(tempChartCtx, {
+            type: 'line',
+            data: {
+                labels: ['理想下限', '理想', '理想上限', '注意', '危険'],
+                datasets: [{
+                    label: '水温',
+                    data: [16, 19, 22, 25, 28],
+                    borderColor: '#2C3E50',
+                    tension: 0.1,
+                    fill: true,
+                    backgroundColor: (context) => {
+                        const chart = context.chart;
+                        const { ctx, chartArea } = chart;
+                        if (!chartArea) return null;
+                        const gradient = ctx.createLinearGradient(chartArea.left, 0, chartArea.right, 0);
+                        gradient.addColorStop(0, 'rgba(72, 207, 173, 0.4)');
+                        gradient.addColorStop(0.5, 'rgba(72, 207, 173, 0.4)');
+                        gradient.addColorStop(0.7, 'rgba(255, 179, 10, 0.4)');
+                        gradient.addColorStop(1, 'rgba(233, 128, 116, 0.4)');
+                        return gradient;
+                    },
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: { y: { min: 10, max: 30, title: { display: true, text: '水温 (°C)' } } },
+                ...tooltipTitleCallback
+            }
+        });
+
+        const phChartCtx = document.getElementById('phChart').getContext('2d');
+        new Chart(phChartCtx, {
+            type: 'bar',
+            data: {
+                labels: ['日本の水道水(例)', '目標飼育水', '原産地の水'],
+                datasets: [{
+                    label: 'pH値',
+                    data: [7.0, 7.8, 9.5],
+                    backgroundColor: ['#FAD02C', '#48CFAD', '#2C3E50'],
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: { y: { min: 6.5, max: 10, title: { display: true, text: 'pH' } } },
+                plugins: { legend: { display: false }, ...tooltipTitleCallback.plugins }
+            }
+        });
+
+        // --- Interactive Logic ---
+        // pH Info Toggle
+        document.getElementById('toggle-ph-info').addEventListener('click', () => {
+            document.getElementById('ph-adjustment-info').classList.toggle('hidden');
+        });
+
+        // Setup Steps
+        const setupDetailsContainer = document.getElementById('setup-details');
+        const setupDetailTitle = document.getElementById('setup-detail-title');
+        const setupDetailText = document.getElementById('setup-detail-text');
+        document.querySelectorAll('.setup-step').forEach(step => {
+            step.addEventListener('click', () => {
+                const stepId = step.dataset.step;
+                const details = setupDetailsData[stepId];
+                setupDetailTitle.textContent = details.title;
+                setupDetailText.textContent = details.text;
+                setupDetailsContainer.classList.remove('hidden');
+
+                document.querySelectorAll('.setup-step').forEach(s => s.classList.remove('bg-blue-100'));
+                step.classList.add('bg-blue-100');
+            });
+        });
+
+        // Feeding Tabs
+        const feedingInfoContainer = document.getElementById('feeding-info');
+        const feedingTabs = document.querySelectorAll('.feeding-tab');
+        
+        function updateFeedingInfo(age) {
+            const data = feedingData[age];
+            feedingInfoContainer.innerHTML = `
+                <h4 class="font-bold text-lg text-center mb-2">${data.title}</h4>
+                <p class="text-center mb-4"><strong class="text-accent text-xl">${data.frequency}</strong></p>
+                <p class="text-sm mb-2">${data.notes}</p>
+                <p class="text-sm"><strong class="text-main">推奨される餌:</strong> ${data.food}</p>
+            `;
+            feedingTabs.forEach(tab => {
+                tab.classList.toggle('active-tab', tab.dataset.age === age);
+            });
+        }
+
+        feedingTabs.forEach(tab => {
+            tab.addEventListener('click', () => {
+                updateFeedingInfo(tab.dataset.age);
+            });
+        });
+        updateFeedingInfo('young'); // Initial state
+        
+        // Health Modal
+        const healthGrid = document.querySelector('#health .grid');
+        const modal = document.getElementById('health-modal');
+        const modalTitle = document.getElementById('modal-title');
+        const modalSymptoms = document.getElementById('modal-symptoms');
+        const modalCauses = document.getElementById('modal-causes');
+        const modalTreatment = document.getElementById('modal-treatment');
+        const aiAdvisorBtn = document.getElementById('ai-advisor-btn');
+        const aiResponseArea = document.getElementById('ai-response-area');
+        const aiAdviceText = document.getElementById('ai-advice');
+        const aiLoadingSpinner = document.getElementById('ai-loading');
+        
+        healthData.forEach(item => {
+            const card = document.createElement('div');
+            card.className = 'bg-white p-4 rounded-lg shadow-lg text-center cursor-pointer hover:shadow-xl hover:-translate-y-1 transition-transform';
+            card.innerHTML = `<div class="text-4xl mb-2">${item.icon}</div><h4 class="font-bold">${item.name}</h4>`;
+            card.addEventListener('click', () => {
+                modalTitle.textContent = item.name;
+                modalSymptoms.textContent = item.symptoms;
+                modalCauses.textContent = item.causes;
+                modalTreatment.textContent = item.treatment;
+                modal.classList.add('active');
+                
+                aiResponseArea.classList.add('hidden');
+                aiAdviceText.textContent = '';
+                aiAdvisorBtn.onclick = () => {
+                    generateAiAdvice(item.symptoms, item.name);
+                };
+            });
+            healthGrid.appendChild(card);
+        });
+
+        document.getElementById('modal-close').addEventListener('click', () => modal.classList.remove('active'));
+        modal.addEventListener('click', (e) => {
+            if (e.target === modal) {
+                modal.classList.remove('active');
+            }
+        });
+        
+        // Daily Log
+        const dailyLogBtn = document.getElementById('daily-log-btn');
+        const logModal = document.getElementById('log-modal');
+        const logText = document.getElementById('log-text');
+        const logLoadingSpinner = document.getElementById('log-loading');
+
+        dailyLogBtn.addEventListener('click', () => {
+            logText.textContent = '';
+            logModal.classList.add('active');
+            generateDailyLog();
+        });
+        document.getElementById('log-close').addEventListener('click', () => logModal.classList.remove('active'));
+        logModal.addEventListener('click', (e) => {
+            if (e.target === logModal) {
+                logModal.classList.remove('active');
+            }
+        });
+
+        // Custom Plan
+        const customPlanBtn = document.getElementById('custom-plan-btn');
+        const planModal = document.getElementById('plan-modal');
+        const planForm = document.getElementById('plan-form');
+        const planResponseArea = document.getElementById('plan-response-area');
+        const planText = document.getElementById('plan-text');
+        const planLoadingSpinner = document.getElementById('plan-loading');
+        
+        customPlanBtn.addEventListener('click', () => {
+            planModal.classList.add('active');
+            planResponseArea.classList.add('hidden');
+            planText.textContent = '';
+            planForm.reset();
+        });
+        document.getElementById('plan-close').addEventListener('click', () => planModal.classList.remove('active'));
+        planModal.addEventListener('click', (e) => {
+            if (e.target === planModal) {
+                planModal.classList.remove('active');
+            }
+        });
+        planForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const size = document.getElementById('axolotl-size').value;
+            const weight = document.getElementById('axolotl-weight').value;
+            const food = document.getElementById('axolotl-food').value;
+            generateCustomPlan(size, weight, food);
+        });
+
+        // --- Gemini API Calls ---
+        async function callGeminiApi(prompt) {
+            let chatHistory = [];
+            chatHistory.push({ role: "user", parts: [{ text: prompt }] });
+            const payload = { contents: chatHistory };
+            const apiKey = "";
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${apiKey}`;
+
+            // Exponential backoff retry logic
+            const maxRetries = 5;
+            let retryCount = 0;
+            while (retryCount < maxRetries) {
+                try {
+                    const response = await fetch(apiUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+
+                    if (response.status === 429) {
+                        retryCount++;
+                        const delay = Math.pow(2, retryCount) * 1000;
+                        await new Promise(res => setTimeout(res, delay));
+                        continue;
+                    }
+
+                    if (!response.ok) {
+                        throw new Error(`API error: ${response.status}`);
+                    }
+
+                    const result = await response.json();
+                    if (result.candidates && result.candidates.length > 0 &&
+                        result.candidates[0].content && result.candidates[0].content.parts &&
+                        result.candidates[0].content.parts.length > 0) {
+                        return result.candidates[0].content.parts[0].text;
+                    } else {
+                        return 'AIからの応答がありませんでした。';
+                    }
+                } catch (error) {
+                    console.error('API call failed:', error);
+                    retryCount++;
+                    const delay = Math.pow(2, retryCount) * 1000;
+                    await new Promise(res => setTimeout(res, delay));
+                }
+            }
+            return 'API呼び出しに失敗しました。時間をおいて再度お試しください。';
+        }
+
+        async function generateAiAdvice(symptom, name) {
+            aiResponseArea.classList.remove('hidden');
+            aiLoadingSpinner.classList.remove('hidden');
+            aiAdviceText.textContent = '';
+            
+            const prompt = `ウーパールーパーが「${name}」という症状を示しています。この症状について、飼育初心者にもわかりやすく、考えられる原因、緊急性の判断基準、および一般的な対策方法を教えてください。ウーパールーパーの健康に関する専門家として、簡潔で具体的なアドバイスをお願いします。`;
+
+            const response = await callGeminiApi(prompt);
+            aiLoadingSpinner.classList.add('hidden');
+            aiAdviceText.textContent = response;
+        }
+
+        async function generateDailyLog() {
+            logLoadingSpinner.classList.remove('hidden');
+            const prompt = `ウーパールーパーの今日の飼育メモのテンプレートを生成してください。以下の項目を含めて、飼育者が書き込みやすいようにしてください。
+            - 日付
+            - 水温（朝/夜）
+            - 水質（pH/アンモニアなど）
+            - 給餌量と内容
+            - 健康観察（食欲、活動量、外鰓の色、フンの状態など）
+            - 備考
+            `;
+
+            const response = await callGeminiApi(prompt);
+            logLoadingSpinner.classList.add('hidden');
+            logText.textContent = response;
+        }
+
+        async function generateCustomPlan(size, weight, food) {
+            planResponseArea.classList.remove('hidden');
+            planLoadingSpinner.classList.remove('hidden');
+            planText.textContent = '';
+
+            const prompt = `ウーパールーパーの個体に合わせた給餌プランを生成してください。以下の情報に基づき、最適な給餌頻度と推奨量を提案してください。
+            - 体長: ${size}cm
+            - 体重: ${weight}g
+            - 主食: ${food}
+            `;
+
+            const response = await callGeminiApi(prompt);
+            planLoadingSpinner.classList.add('hidden');
+            planText.textContent = response;
+        }
+        
+        // Style active tab
+        const style = document.createElement('style');
+        style.innerHTML = `.active-tab { color: #E98074; border-bottom: 2px solid #E98074; }`;
+        document.head.appendChild(style);
+    });
+    </script>
+</body>
+</html>
